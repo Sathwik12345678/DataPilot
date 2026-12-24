@@ -1,486 +1,126 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react"
-import API from "../api/api"
-import { motion as Motion } from "framer-motion"
-import html2canvas from "html2canvas"
-import { getStoredUser } from "../utils/auth"
-
-import Starfield from "../components/Starfield"
-import Navbar from "../components/Navbar"
+import { useEffect, useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
+import API, { errorMessage } from "../api/api"
 import Charts from "../components/Charts"
+import { useAuth } from "../context/auth-context"
 
-// Optimization: Memoize chart image generation to avoid reprocessing
-const compressImage = (dataUrl, quality = 0.8) => {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => {
-      const canvas = document.createElement("canvas")
-      // For PDF: maintain quality by using higher resolution
-      canvas.width = img.width * 0.75  // Reduce resolution by 25% (better than 50%)
-      canvas.height = img.height * 0.75
-      const ctx = canvas.getContext("2d")
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      // Use higher quality for PDF
-      resolve(canvas.toDataURL("image/jpeg", quality))
-    }
-    img.src = dataUrl
-  })
+const DEMO_CSV = `month,revenue,orders,returns
+January,12000,140,4
+February,14200,162,3
+March,13900,157,5
+April,16800,181,4
+May,17500,190,2
+June,18900,202,3
+July,19400,214,4
+August,21200,228,3
+September,20500,220,5
+October,23100,247,2
+November,24900,263,4
+December,27100,281,3`
+
+function formatValue(value) {
+  return value == null ? "—" : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
-function Dashboard(){
+export default function Dashboard() {
+  const { analysisId } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const [file, setFile] = useState(null)
-  const [loading, setLoading] = useState(false)
+  const [analysis, setAnalysis] = useState(null)
+  const [column, setColumn] = useState("")
+  const [busy, setBusy] = useState(false)
   const [downloading, setDownloading] = useState(false)
-  const [result, setResult] = useState(null)
-  const [selectedColumn, setSelectedColumn] = useState("")
-  const [error, setError] = useState(null)
-  const [chartsReady, setChartsReady] = useState(false)
+  const [error, setError] = useState("")
+  const result = analysis?.result
 
-  const resultRef = useRef(null)
-  const chartsContainerRef = useRef(null)
-  const uploadAbortController = useRef(null)
-
-  // Auto scroll to results
   useEffect(() => {
-    if (result && resultRef.current) {
-      setTimeout(() => {
-        resultRef.current.scrollIntoView({ behavior: "smooth" })
-      }, 300)
+    if (!analysisId) return
+    let active = true
+    API.get(`/analyses/${analysisId}`).then(({ data }) => {
+      if (active) { setAnalysis(data); setColumn(data.result.numeric_columns[0] || "") }
+    }).catch((err) => { if (active) setError(errorMessage(err, "Could not open this analysis.")) })
+    return () => { active = false }
+  }, [analysisId])
+
+  function chooseFile(nextFile) {
+    if (!nextFile) return
+    if (!/\.(csv|xlsx|xls)$/i.test(nextFile.name)) {
+      setError("Choose a CSV, XLSX, or XLS file."); return
     }
-  }, [result])
-
-  // Mark charts as ready for rendering
-  useEffect(() => {
-    if (result) {
-      setChartsReady(true)
+    if (nextFile.size > 20 * 1024 * 1024) {
+      setError("Choose a file smaller than 20 MB."); return
     }
-  }, [result])
+    setFile(nextFile); setAnalysis(null); setColumn(""); setError("")
+    if (analysisId) navigate("/dashboard", { replace: true })
+  }
 
-  // File handling functions
-  const handleFile = useCallback((e) => {
-    const uploadedFile = e.target.files?.[0]
-    if (uploadedFile) {
-      setFile(uploadedFile)
-      setResult(null)
-      setSelectedColumn("")
-      setError(null)
-      setChartsReady(false)
-    }
-  }, [])
-
-  const handleDrop = useCallback((e) => {
-    e.preventDefault()
-    const droppedFile = e.dataTransfer.files?.[0]
-    if (droppedFile && (droppedFile.name.endsWith(".csv") || droppedFile.name.endsWith(".xlsx"))) {
-      setFile(droppedFile)
-      setResult(null)
-      setSelectedColumn("")
-      setError(null)
-      setChartsReady(false)
-    } else {
-      setError("Please upload a CSV or Excel file")
-    }
-  }, [])
-
-  const handleDragOver = useCallback((e) => {
-    e.preventDefault()
-    e.currentTarget.style.backgroundColor = "rgba(100, 150, 255, 0.1)"
-  }, [])
-
-  const handleDragLeave = useCallback((e) => {
-    e.currentTarget.style.backgroundColor = "transparent"
-  }, [])
-
-  // Upload dataset with optimization
-  const handleUpload = useCallback(async () => {
-    if (!file) {
-      setError("Please upload a file")
-      return
-    }
-
-    // Cancel previous request if still in progress
-    uploadAbortController.current?.abort()
-    uploadAbortController.current = new AbortController()
-
-    const formData = new FormData()
-    formData.append("file", file)
-
+  async function analyze() {
+    if (!file || busy) return
+    const body = new FormData()
+    body.append("file", file)
+    setBusy(true); setError("")
     try {
-      setLoading(true)
-      setError(null)
+      const { data } = await API.post("/datasets/analyze", body)
+      setAnalysis(data)
+      setColumn(data.result.numeric_columns[0] || "")
+      navigate(`/dashboard/${data.id}`, { replace: true })
+    } catch (err) { setError(errorMessage(err, "Could not analyze this file.")) }
+    finally { setBusy(false) }
+  }
 
-      const user = getStoredUser()
-      const userEmail = user?.email ? `?user_email=${encodeURIComponent(user.email)}` : ""
-
-      const response = await API.post(
-        `/upload-dataset${userEmail}`,
-        formData,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-          signal: uploadAbortController.current.signal,
-          timeout: 60000  // 60 second timeout
-        }
-      )
-
-      setResult(response.data)
-    } catch (err) {
-      if (err.name !== "AbortError") {
-        setError(err.response?.data?.detail || "Upload failed. Please try again.")
-        console.error("Upload error:", err)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [file])
-
-  // Optimized PDF download - REUSES uploaded file
-  const handleDownload = useCallback(async () => {
-    if (!file) {
-      setError("Upload file first")
-      return
-    }
-
-    if (!result) {
-      setError("Analyze dataset first")
-      return
-    }
-
-    const formData = new FormData()
-    formData.append("file", file)  // REUSE stored file
-
+  async function downloadReport() {
+    if (!analysis) return
+    setDownloading(true); setError("")
     try {
-      setDownloading(true)
-      setError(null)
+      const response = await API.get(`/analyses/${analysis.id}/report`, { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }))
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = `${analysis.filename.replace(/\.[^.]+$/, "")}-report.pdf`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) { setError(errorMessage(err, "Could not download the report.")) }
+    finally { setDownloading(false) }
+  }
 
-      // Generate high-quality chart image for PDF
-      const chartArea = chartsContainerRef.current
-      if (chartArea) {
-        try {
-          const canvas = await html2canvas(chartArea, {
-            scale: 2,  // Higher resolution for PDF (2x)
-            useCORS: true,
-            allowTaint: true,
-            backgroundColor: "#ffffff",
-            logging: false,
-            windowHeight: chartArea.scrollHeight,
-            windowWidth: chartArea.scrollWidth
-          })
-          const chartImage = canvas.toDataURL("image/png")
-          
-          // Compress image optimized for PDF (higher quality)
-          const compressedImage = await compressImage(chartImage, 0.8)
-          formData.append("chart_image", compressedImage)
-        } catch (imgErr) {
-          console.warn("Chart image generation failed, continuing without image:", imgErr)
-        }
-      }
-
-      const response = await API.post(
-        "/download-report",
-        formData,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-          responseType: "blob",
-          timeout: 60000
-        }
-      )
-
-      // Trigger download
-      const url = window.URL.createObjectURL(new Blob([response.data]))
-      const link = document.createElement("a")
-      link.href = url
-      link.setAttribute("download", "DataPilot_Report.pdf")
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      window.URL.revokeObjectURL(url)
-
-    } catch (err) {
-      setError(err.response?.data?.detail || "Download failed. Please try again.")
-      console.error("Download error:", err)
-    } finally {
-      setDownloading(false)
-    }
-  }, [file, result])
-
-  // Text effect
-  const splitText = useCallback((text) => {
-    return text.split("").map((char, index) => (
-      <span key={index}>{char}</span>
-    ))
-  }, [])
-
-  // Memoized insights generation
-  const insights = useMemo(() => {
-    if (!result) return []
-
-    let insights = []
-
-    // Executive Summary
-    const dataMsg = result.is_sampled
-      ? `${result.rows} sampled observations (${result.sample_percentage}% of ${result.original_rows} total)`
-      : `${result.rows} observations`
-    
-    insights.push(`The dataset contains ${dataMsg} across ${result.columns.length} variables, providing a structured basis for analytical evaluation.`)
-
-    // Feature Analysis
-    Object.entries(result.statistics || {}).forEach(([col, stats]) => {
-      if (!stats.mean) return
-      
-      const range = stats.max - stats.min
-      insights.push(
-        `${col} has an average value of ${stats.mean.toFixed(2)}, with values ranging between ${stats.min} and ${stats.max}.`
-      )
-
-      if (range > stats.mean) {
-        insights.push(
-          `The variation in ${col} is relatively high, indicating diverse data distribution across records.`
-        )
-      }
-
-      if (range < stats.mean * 0.3) {
-        insights.push(
-          `${col} demonstrates consistent values with minimal variation.`
-        )
-      }
-    })
-
-    // Anomaly Detection
-    Object.entries(result.statistics || {}).forEach(([col, stats]) => {
-      if (stats.max > stats.mean * 2) {
-        insights.push(
-          `${col} contains significantly high values compared to its average, suggesting the presence of outliers.`
-        )
-      }
-    })
-
-    // Data Quality
-    Object.entries(result.missing_values || {}).forEach(([col, val]) => {
-      if (val > 0) {
-        insights.push(
-          `${col} includes ${val} missing values, which may impact analytical accuracy if not handled.`
-        )
-      }
-    })
-
-    // Top Values
-    Object.entries(result.top_values || {}).forEach(([col, values]) => {
-      if (values.length > 0) {
-        insights.push(
-          `The highest observed values for ${col} are ${values.join(", ")}, representing peak data points.`
-        )
-      }
-    })
-
-    // Final Interpretation
-    insights.push(
-      "The dataset shows a combination of stable and variable features, making it suitable for further statistical modeling and predictive analysis."
-    )
-
-    return insights
-  }, [result])
+  const stats = result?.statistics[column]
+  const missingColumns = result ? Object.entries(result.missing_values).filter(([, count]) => count > 0) : []
+  const completeness = result && !result.legacy
+    ? `${(100 * (1 - result.quality.missing_cells / (result.rows * result.columns.length))).toFixed(1)}%`
+    : "—"
 
   return (
-    <>
-      <Starfield />
-      <Navbar />
-
-      <div className="dashboard-container">
-        <h1 className="zoom-text">
-          {splitText("Dashboard")}
-        </h1>
-
-        <p className="dashboard-subtitle zoom-text">
-          {splitText("Upload a dataset to generate insights")}
-        </p>
-
-        {error && (
-          <div style={{
-            padding: "15px",
-            marginBottom: "20px",
-            backgroundColor: "rgba(255, 100, 100, 0.2)",
-            border: "1px solid rgba(255, 100, 100, 0.5)",
-            borderRadius: "8px",
-            color: "#ff6464"
-          }}>
-            {error}
-          </div>
-        )}
-
-        <div
-          className="upload-card"
-          onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-        >
-          <input
-            type="file"
-            id="fileUpload"
-            onChange={handleFile}
-            accept=".csv,.xlsx,.xls"
-            hidden
-          />
-
-          <label htmlFor="fileUpload" className="upload-area">
-            <p className="upload-icon">📊</p>
-            <p className="upload-text">Drag & Drop Dataset</p>
-            <p className="upload-subtext">CSV / Excel supported</p>
-          </label>
-
-          {file && <p className="file-name">📁 {file.name}</p>}
-
-          <button
-            className="btn-primary"
-            onClick={handleUpload}
-            disabled={loading || !file}
-          >
-            {loading ? "⏳ Analyzing..." : "Analyze Dataset"}
-          </button>
-
-          <button
-            className="btn-secondary"
-            onClick={handleDownload}
-            disabled={!file || !result || downloading}
-          >
-            {downloading ? "⏳ Generating..." : "📥 Download Report"}
-          </button>
+    <main className="workspace page-container">
+      <div className="workspace-header"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Good to see you, {user?.name?.split(" ")[0]}.</h1><p>Upload a file to uncover its structure, quality, and key numbers.</p></div><Link className="button button-outline" to="/profile">View history ↗</Link></div>
+      <section className="upload-panel" aria-labelledby="upload-title">
+        <div className="upload-heading"><div className="upload-symbol" aria-hidden="true">↑</div><div><h2 id="upload-title">Start with your data</h2><p>CSV, XLSX, or XLS · up to 20 MB · 100,000 rows</p></div></div>
+        <div className="drop-zone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]) }}>
+          <div className="drop-icon" aria-hidden="true">▤</div>
+          <strong>Drag a file here or browse your computer</strong>
+          <span>Your data is analyzed for your account. Only the summary is saved.</span>
+          <label className="button button-outline button-small" htmlFor="file-input">Choose file</label>
+          <input id="file-input" type="file" accept=".csv,.xlsx,.xls" onChange={(event) => chooseFile(event.target.files?.[0])} />
         </div>
-
-        {loading && (
-          <div style={{ textAlign: "center", marginTop: "20px" }}>
-            <p className="loading-text">
-              🔄 Analyzing dataset... Please wait
-            </p>
-            <div style={{
-              height: "4px",
-              backgroundColor: "rgba(100, 150, 255, 0.2)",
-              borderRadius: "2px",
-              marginTop: "10px",
-              animation: "pulse 1.5s infinite"
-            }}></div>
-          </div>
-        )}
-
-        {result && !loading && (
-          <div className="dashboard-content" ref={resultRef}>
-            {result.is_sampled && (
-              <div style={{
-                padding: "10px 15px",
-                marginBottom: "20px",
-                backgroundColor: "rgba(255, 193, 7, 0.1)",
-                border: "1px solid rgba(255, 193, 7, 0.3)",
-                borderRadius: "6px",
-                color: "#ffc107",
-                fontSize: "14px"
-              }}>
-                ℹ️ Large dataset detected - showing {result.sample_percentage}% sample for performance. Full dataset analysis available on request.
-              </div>
-            )}
-
-            <Motion.div
-              className="kpi-grid"
-              initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-            >
-              <div className="kpi-card">
-                <p>Rows</p>
-                <h2>{result.rows}</h2>
-              </div>
-
-              <div className="kpi-card">
-                <p>Columns</p>
-                <h2>{result.columns.length}</h2>
-              </div>
-
-              <div className="kpi-card">
-                <p>Numeric</p>
-                <h2>{result.statistics ? Object.keys(result.statistics).length : 0}</h2>
-              </div>
-            </Motion.div>
-
-            <Motion.div
-              className="stats-grid"
-              initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-            >
-              {result.statistics && Object.entries(result.statistics).map(([col, stats]) => (
-                <div key={col} className="stat-card">
-                  <h3>{col}</h3>
-                  <p>Mean: {stats.mean ? stats.mean.toFixed(2) : "N/A"}</p>
-                  <p>Min: {stats.min}</p>
-                  <p>Max: {stats.max}</p>
-                </div>
-              ))}
-            </Motion.div>
-
-            <Motion.div
-              className="insights-card"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.3 }}
-            >
-              <h2>📊 AI Insights</h2>
-              {insights.slice(0, 8).map((text, index) => (
-                <p key={index}>• {text}</p>
-              ))}
-            </Motion.div>
-
-            <div style={{ marginTop: "30px", textAlign: "center" }}>
-              <select
-                value={selectedColumn}
-                onChange={(e) => setSelectedColumn(e.target.value)}
-                className="filter-dropdown"
-              >
-                <option value="">All Columns</option>
-                {result.statistics && Object.keys(result.statistics).map(col => (
-                  <option key={col} value={col}>{col}</option>
-                ))}
-              </select>
-            </div>
-
-            {chartsReady && (
-              <>
-                <Motion.div
-                  className="charts-wrapper"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.4 }}
-                  ref={chartsContainerRef}
-                >
-                  <h2 className="chart-title">📈 Visual Analytics</h2>
-                  <Charts data={result} selectedColumn={selectedColumn} showPieChart={false} />
-                </Motion.div>
-
-                {/* PIE CHART - SEPARATE SECTION AT END */}
-                {result.pie_chart_data && result.pie_chart_data.length > 0 && (
-                  <Motion.div
-                    initial={{ opacity: 0, y: 40 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.6 }}
-                    style={{
-                      marginTop: "50px",
-                      paddingTop: "30px",
-                      borderTop: "2px solid #444",
-                      backgroundColor: "rgba(0, 0, 0, 0.2)",
-                      padding: "30px",
-                      borderRadius: "12px"
-                    }}
-                  >
-                    <h2 className="chart-title">🥧 Top Values Distribution Breakdown</h2>
-                    <p style={{ textAlign: "center", color: "#aaa", marginBottom: "20px", fontSize: "14px" }}>
-                      Detailed breakdown showing the highest values across your numeric columns
-                    </p>
-                    <Charts data={result} selectedColumn={selectedColumn} showPieChart={true} />
-                  </Motion.div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </>
+        <div className="upload-footer"><div>{file ? <span className="selected-file">▤ {file.name} · {(file.size / 1024).toFixed(1)} KB</span> : <button className="text-button" onClick={() => chooseFile(new File([DEMO_CSV], "example-sales.csv", { type: "text/csv" }))}>Try an example dataset ↗</button>}</div><button className="button button-primary" disabled={!file || busy} onClick={analyze}>{busy ? "Analyzing…" : "Analyze dataset →"}</button></div>
+      </section>
+      {error && <div className="alert-error" role="alert">{error}</div>}
+      {result && <section className="results-section" aria-live="polite">
+        <div className="result-heading"><div><span className="eyebrow">ANALYSIS READY</span><h2>{analysis.filename}</h2><p>{result.legacy ? "Imported from an older version. Some metrics may be unavailable or sampled." : "Statistics use every row in your uploaded dataset."}</p></div><button className="button button-outline" onClick={downloadReport} disabled={downloading}>{downloading ? "Preparing PDF…" : "Download PDF ↓"}</button></div>
+        <div className="metric-grid">
+          <div className="metric-card"><span>Rows analyzed</span><strong>{formatValue(result.rows)}</strong><small>{result.legacy ? "Legacy record" : "Complete dataset"}</small></div>
+          <div className="metric-card"><span>Columns</span><strong>{result.columns.length}</strong><small>{result.numeric_columns.length} numeric</small></div>
+          <div className="metric-card"><span>Completeness</span><strong>{completeness}</strong><small>{formatValue(result.quality.missing_cells)} missing cells</small></div>
+          <div className="metric-card"><span>Duplicate rows</span><strong>{formatValue(result.quality.duplicate_rows)}</strong><small>Exact matches</small></div>
+        </div>
+        <div className="analysis-grid">
+          <div className="panel"><div className="panel-heading"><span className="eyebrow">EXPLORE A COLUMN</span><h3>Numeric analysis</h3></div>{result.numeric_columns.length ? <><label className="field-label" htmlFor="column-select">Select a column</label><select id="column-select" value={column} onChange={(event) => setColumn(event.target.value)}>{result.numeric_columns.map((name) => <option key={name} value={name}>{name}</option>)}</select><div className="stat-list">{[["Count", stats?.count], ["Mean", stats?.mean], ["Median", stats?.median], ["Std. deviation", stats?.std], ["Minimum", stats?.min], ["25th percentile", stats?.q1], ["75th percentile", stats?.q3], ["Maximum", stats?.max]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{formatValue(value)}</strong></div>)}</div></> : <div className="empty-chart">This file has no numeric columns. Data quality details are still available.</div>}</div>
+          <Charts bins={result.histograms[column]} column={column} />
+        </div>
+        <div className="panel quality-panel"><div className="panel-heading"><span className="eyebrow">DATA QUALITY</span><h3>What to review</h3></div>{missingColumns.length ? <div className="quality-list">{missingColumns.map(([name, count]) => <div key={name}><span>{name}</span><strong>{formatValue(count)} missing <small>({(100 * count / result.rows).toFixed(1)}%)</small></strong></div>)}</div> : <p className="positive-note">✓ No missing cells were found in this dataset.</p>}<p className="method-note">This is descriptive analysis. Review unusual values and missing data in the context of your domain before making decisions.</p></div>
+      </section>}
+    </main>
   )
 }
-
-export default Dashboard

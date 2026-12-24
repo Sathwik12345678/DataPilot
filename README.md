@@ -1,429 +1,71 @@
-# 🚀 DataPilot
+# DataPilot
 
-**Smart Data Analytics Platform with Advanced Insights & Real-time Visualization**
+DataPilot analyzes CSV and Excel datasets and presents exact descriptive statistics, a per-column distribution, data quality checks, saved analysis history, and PDF export.
 
-DataPilot is a modern, full-stack data analytics application that enables users to upload, analyze, and visualize datasets with intelligent statistical analysis, interactive charts, and professional PDF report generation.
+## What it does
 
----
+- Google signup and sign in, with server-verified credentials and eight-hour access tokens. Existing password accounts can still sign in.
+- Private analysis history; every history and report request checks the account owner
+- CSV, XLSX, and XLS uploads up to 20 MB, 100,000 rows, and 100 columns
+- Mean, median, standard deviation, quartiles, min/max, missing values, and duplicate rows
+- PDF reports generated in memory without saving uploaded files or reports on the server
+- Shared MongoDB request limits for signup, Google sign in, and uploads
+- Account and analysis deletion
 
-## 📋 Table of Contents
+Statistics use every row. DataPilot is an exploratory analysis tool; it does not make predictions or generate AI conclusions.
 
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Prerequisites](#prerequisites)
-- [Installation & Setup](#installation--setup)
-- [Running the Application](#running-the-application)
-- [Project Structure](#project-structure)
-- [Usage Guide](#usage-guide)
-- [API Endpoints](#api-endpoints)
-- [Performance Optimizations](#performance-optimizations)
-- [Troubleshooting](#troubleshooting)
+## Local setup
 
----
+Use Python 3.12, Node 20.19+ or 22.12+, and MongoDB.
 
-## ✨ Features
+1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URL` and a random `SECRET_KEY` of at least 32 characters. Keep this file private. `ALLOW_PASSWORD_SIGNUP=true` is for local development; production defaults to Google-only signup.
+2. From `backend`, run `python -m venv .venv`, activate it, install `pip install -r requirements.txt`, then run `uvicorn main:app --reload`.
+3. Copy `frontend/.env.example` to `frontend/.env.local`. Set `VITE_API_BASE_URL=http://localhost:8000`.
+4. From `frontend`, run `npm ci` and `npm run dev`.
 
-✅ **User Authentication**
-- Secure signup and login with password hashing
-- Session management with authentication tokens
+Open `http://localhost:5173`. The API documentation is at `http://localhost:8000/docs`. `/health` checks MongoDB and returns 503 when it is unavailable.
 
-✅ **Dataset Management**
-- Upload CSV and Excel files (XLSX, XLS)
-- Automatic data type optimization for large datasets
-- Support for 10K+ row datasets with < 2 second processing
+### Google sign in
 
-✅ **Advanced Data Analysis**
-- Statistical analysis (mean, median, standard deviation, quartiles)
-- Top-K values extraction using optimized algorithms
-- Column-based analysis and filtering
+Create a **Web application** client in [Google Auth Platform](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Add `http://localhost:5173` and your production frontend origin as **Authorized JavaScript origins**. Set the same Web client ID as `GOOGLE_CLIENT_ID` on the backend and `VITE_GOOGLE_CLIENT_ID` on the frontend. Redeploy both services after changing these values.
 
-✅ **Interactive Visualizations**
-- Real-time charts powered by Recharts
-- Multiple chart types (Bar, Line, Pie, Area)
-- Smooth animations and transitions
-- Dynamic column selection
+The Google Identity Services button sends an ID token to `POST /auth/google`. The backend verifies its signature, audience, expiry, and verified email using Google's library. A Google **client secret is not used** by this flow. Password accounts with the same email must sign in normally and link Google from their profile before using Google to sign in. [Google verification documentation](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
-✅ **PDF Report Generation**
-- Export analysis results and charts as professional PDF
-- Optimized image compression for file size reduction
-- One-click download functionality
+## API
 
-✅ **Performance Optimizations**
-- GZIP compression (responsive size ~100KB compressed)
-- Smart caching with 24-hour TTL
-- Pagination for large datasets
-- File hashing to prevent duplicate processing
+| Route | Purpose |
+| --- | --- |
+| `POST /auth/signup`, `POST /auth/login` | Password account and session |
+| `POST /auth/google`, `POST /auth/link-google` | Google sign in and explicit linking |
+| `GET /auth/me`, `POST /auth/logout`, `DELETE /auth/me` | Current account, session revocation, and account deletion |
+| `POST /datasets/analyze` | Upload and analyze |
+| `GET /analyses`, `GET /analyses/{id}` | Paginated history and a saved analysis |
+| `DELETE /analyses/{id}` | Delete one saved analysis |
+| `GET /analyses/{id}/report` | Generate and download a PDF |
 
-✅ **Modern UI/UX**
-- Responsive design with Tailwind CSS
-- Dark/Light theme toggle
-- Smooth animations with Framer Motion
-- Professional dashboard interface
+Except for signup and login, auth routes and all analysis routes require the app's bearer token. Password signup is disabled in production unless `ALLOW_PASSWORD_SIGNUP=true` is explicitly set. Uploads are parsed within a bounded request; raw rows are discarded after analysis. Saved summaries remain until the account owner deletes them.
 
----
+## Deploy
 
-## 🛠 Tech Stack
+The root `render.yaml` defines the backend with `rootDir: backend`. Set `MONGO_URL`, `FRONTEND_ORIGINS`, and `GOOGLE_CLIENT_ID` in Render. Render generates `SECRET_KEY`. Deploy `frontend` as a Vercel Vite project and set `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` in its environment settings. The frontend must use HTTPS in production.
 
-### Frontend
-- **Framework**: React 19
-- **Build Tool**: Vite
-- **Styling**: Tailwind CSS
-- **Visualization**: Recharts
-- **Animations**: Framer Motion
-- **HTTP Client**: Axios
-- **Routing**: React Router DOM
-- **File Upload**: React Dropzone
+Before deploying an existing database, back it up and run `python -m scripts.migrate_legacy` from `backend` to import analyses stored inside old user records. If accounts exist only in the old `backend/database/local_users.json` fallback, run `python -m scripts.import_local_users` first instead; it also imports their analyses. Both scripts preserve the source data. Imported reports explicitly flag metrics that the old version did not store.
 
-### Backend
-- **Framework**: FastAPI (Python)
-- **Server**: Uvicorn
-- **Database**: MongoDB
-- **Data Processing**: Pandas, NumPy
-- **PDF Generation**: ReportLab
-- **Authentication**: Passlib (password hashing)
-- **Environment**: Python-dotenv
-- **Compression**: GZip middleware
+See [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) for release gates.
 
----
+## Checks
 
-## 📦 Prerequisites
-
-Before you begin, ensure you have the following installed:
-
-- **Node.js** (v16 or higher) - [Download](https://nodejs.org/)
-- **Python** (v3.9 or higher) - [Download](https://www.python.org/)
-- **MongoDB** (local or cloud instance) - [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
-- **Git** (optional) - [Download](https://git-scm.com/)
-
----
-
-## 🔧 Installation & Setup
-
-### Step 1: Clone or Extract the Project
-
-```bash
-# If using git
-git clone <repository-url>
-cd DataPilot
-
-# Or extract the downloaded ZIP file
-cd DataPilot
-```
-
-### Step 2: Backend Setup
-
-```bash
-# Navigate to backend directory
+```text
 cd backend
+pip install -r requirements-dev.txt
+pytest -q
 
-# Create a virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# On Windows:
-venv\Scripts\activate
-
-# On macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### Step 3: Configure Backend Environment
-
-Create a `.env` file in the `backend` directory:
-
-```env
-# MongoDB Configuration
-MONGO_URL=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/<database>
-
-# Or for local MongoDB:
-# MONGO_URL=mongodb://localhost:27017/datapilot
-
-# API Configuration
-API_HOST=127.0.0.1
-API_PORT=8000
-
-# Security (change in production)
-SECRET_KEY=your-secret-key-change-this-in-production
-DEBUG=True
-```
-
-**Note**: Replace placeholders with your actual MongoDB credentials.
-
-### Step 4: Frontend Setup
-
-Open a new terminal in the project root:
-
-```bash
-# Navigate to frontend directory
-cd frontend
-
-# Install dependencies
-npm install
-
-# Configure API endpoint
-# Edit frontend\src\api\api.js if needed to match your backend URL
-```
-
----
-
-## ▶️ Running the Application
-
-### Start Backend Server
-
-```bash
-# From backend directory (with virtual environment activated)
-cd backend
-python main.py
-
-# Or using Uvicorn directly:
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
-
-✅ Backend will be available at: `http://127.0.0.1:8000`
-
-Check health: `http://127.0.0.1:8000/health`
-
-### Start Frontend Development Server
-
-```bash
-# From frontend directory (new terminal)
-cd frontend
-npm run dev
-```
-
-✅ Frontend will be available at: `http://localhost:5173`
-
-### Build for Production
-
-```bash
-# Frontend production build
-cd frontend
+cd ../frontend
+npm ci
+npm run lint
 npm run build
-
-# Output: dist/ folder ready for deployment
 ```
 
----
+## Limits and scaling
 
-## 📁 Project Structure
-
-```
-DataPilot/
-├── backend/
-│   ├── main.py                 # FastAPI application entry point
-│   ├── requirements.txt        # Python dependencies
-│   ├── .env                    # Environment variables (create this)
-│   ├── database/
-│   │   └── db.py              # MongoDB connection and models
-│   ├── routes/
-│   │   ├── auth_routes.py      # Authentication endpoints
-│   │   └── dataset_routes.py   # Dataset upload & analysis endpoints
-│   ├── services/
-│   │   ├── auth_service.py     # User authentication logic
-│   │   ├── analysis_service.py # Statistical analysis
-│   │   ├── dsa_service.py      # Data structure algorithms
-│   │   └── optimization_service.py # Caching, compression
-│   └── utils/
-│       └── pdf_generator.py    # PDF report generation
-├── frontend/
-│   ├── package.json            # Node dependencies
-│   ├── vite.config.js          # Vite configuration
-│   ├── tailwind.config.js      # Tailwind CSS configuration
-│   ├── index.html              # HTML entry point
-│   └── src/
-│       ├── main.jsx            # React app entry
-│       ├── App.jsx             # Root component
-│       ├── api/
-│       │   └── api.js          # Axios API client
-│       ├── pages/
-│       │   ├── Landing.jsx     # Home page
-│       │   ├── Login.jsx       # Login page
-│       │   ├── Signup.jsx      # Registration page
-│       │   └── Dashboard.jsx   # Main analytics dashboard
-│       ├── components/
-│       │   ├── Charts.jsx      # Visualization component
-│       │   ├── DataUpload.jsx  # File upload component
-│       │   ├── Navbar.jsx      # Navigation bar
-│       │   └── [other components]
-│       └── utils/
-│           └── auth.js         # Authentication helpers
-└── README.md                   # This file
-```
-
----
-
-## 📖 Usage Guide
-
-### 1. **Create an Account**
-   - Go to `http://localhost:5173`
-   - Click "Sign Up"
-   - Enter email and password
-   - Click "Create Account"
-
-### 2. **Login**
-   - Use your credentials to login
-   - You'll be redirected to the Dashboard
-
-### 3. **Upload a Dataset**
-   - Click "Upload Dataset" or drag-and-drop a file
-   - Supported formats: CSV, XLSX, XLS
-   - Maximum recommended size: 50MB
-
-### 4. **Analyze Your Data**
-   - Select a numeric column to analyze
-   - View statistical insights (mean, median, std dev, etc.)
-   - Browse top-K values in the dataset
-
-### 5. **Visualize with Charts**
-   - Switch between different chart types
-   - Charts update in real-time as you select columns
-   - Hover over data points for detailed information
-
-### 6. **Generate PDF Report**
-   - Click "Download as PDF"
-   - Charts and analysis results will be compiled
-   - Professional report will download to your computer
-
-### 7. **Toggle Theme**
-   - Use the theme toggle button to switch between Dark/Light mode
-   - Preference is saved in your browser
-
----
-
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/signup` | Register a new user |
-| POST | `/login` | User login |
-| POST | `/upload-dataset` | Upload and analyze CSV/Excel file |
-| GET | `/analyze/<dataset_id>` | Get analysis results |
-| GET | `/top-k-values` | Get top-K values from column |
-| POST | `/generate-pdf` | Generate PDF report |
-| GET | `/health` | API health check |
-
----
-
-## ⚡ Performance Optimizations
-
-DataPilot includes several performance features:
-
-- **GZIP Compression**: Reduces response size by ~80% (500KB → 100KB)
-- **Smart Caching**: 24-hour cache TTL for analysis results
-- **Pagination**: Efficiently handles datasets with 10K+ rows
-- **File Hashing**: Prevents duplicate processing of same files
-- **Image Compression**: Reduces PDF file size by 25%
-- **Lazy Loading**: Charts and data load on-demand
-
----
-
-## 🐛 Troubleshooting
-
-### Backend won't start
-```bash
-# Check Python version
-python --version  # Should be 3.9+
-
-# Verify virtual environment is activated
-# Windows: venv\Scripts\activate
-# Mac/Linux: source venv/bin/activate
-
-# Reinstall dependencies
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### MongoDB connection error
-- Verify `MONGO_URL` in `.env` is correct
-- Check if MongoDB server is running
-- For MongoDB Atlas, ensure IP whitelist includes your IP
-- Test connection: `python -c "from pymongo import MongoClient; print(MongoClient('<MONGO_URL>'))"` 
-
-### Frontend API connection issues
-- Verify backend is running on `http://127.0.0.1:8000`
-- Check `frontend/src/api/api.js` has correct API base URL
-- Check browser DevTools Console for CORS errors
-- Ensure CORS is enabled in backend
-
-### Port already in use
-```bash
-# Change backend port
-uvicorn main:app --port 8001
-
-# Change frontend port
-npm run dev -- --port 5174
-```
-
-### Dependencies not installing
-```bash
-# Clear npm cache
-npm cache clean --force
-
-# Clear pip cache
-pip cache purge
-
-# Reinstall
-pip install -r requirements.txt
-npm install
-```
-
----
-
-## 📝 Environment Variables Reference
-
-### Backend `.env`:
-```env
-MONGO_URL=mongodb+srv://user:pass@cluster.mongodb.net/db
-API_HOST=127.0.0.1
-API_PORT=8000
-SECRET_KEY=your-secret-key
-DEBUG=True
-```
-
-### Frontend Configuration:
-Edit `frontend/src/api/api.js`:
-```javascript
-const API_BASE_URL = "http://127.0.0.1:8000";
-```
-
----
-
-## 🚀 Deployment Tips
-
-### For Production:
-1. Set `DEBUG=False` in backend `.env`
-2. Update `SECRET_KEY` to a strong random value
-3. Update CORS origins in `backend/main.py` to your domain
-4. Run `npm run build` in frontend for optimized build
-5. Use a production server (Gunicorn, Nginx)
-6. Set up HTTPS with SSL certificates
-7. Use MongoDB Atlas or managed database service
-
----
-
-## 📄 License
-
-This project is proprietary. All rights reserved.
-
----
-
-## 💬 Support
-
-For issues or questions:
-1. Check the [Troubleshooting](#troubleshooting) section
-2. Review the [API Endpoints](#api-endpoints) documentation
-3. Check browser console for error messages
-4. Verify all prerequisites are installed correctly
-
----
-
-## 🎯 Version
-
-**Current Version**: 1.2.0
-
----
-
-**Happy Analyzing! 📊✨**
+The 20 MB and 100,000 row limits keep requests bounded on a modest server. For larger files, move upload storage and analysis to a job queue with explicit progress and resource limits; use chunked CSV calculations where practical. Add real deployment metrics before raising the limits. See the [pandas scaling guide](https://pandas.pydata.org/pandas-docs/stable/user_guide/scale.html).

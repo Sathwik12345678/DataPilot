@@ -1,87 +1,40 @@
-import os
+"""DataPilot API entry point."""
 
+import os
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 
-# Import routes
-from routes.dataset_routes import router as dataset_router
-from routes.auth_routes import router as auth_router   # 🔥 NEW
+load_dotenv()
 
-# Create FastAPI app
-app = FastAPI(
-    title="DataPilot API",
-    description="Smart Data Analytics Backend with DSA + Authentication",
-    version="1.2.0"
-)
+from database.db import ensure_indexes, ping_database  # noqa: E402
+from routes.auth_routes import router as auth_router  # noqa: E402
+from routes.dataset_routes import router as dataset_router  # noqa: E402
 
-# ========================================
-# MIDDLEWARE STACK (Order matters!)
-# ========================================
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    ensure_indexes()
+    yield
 
-# 1. GZIP Compression (MUST BE FIRST)
-# Compresses responses > 500 bytes
+
+app = FastAPI(title="DataPilot API", version="2.0.0", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+origins = [value.strip().rstrip("/") for value in os.getenv(
+    "FRONTEND_ORIGINS", "http://localhost:5173"
+).split(",") if value.strip()]
 app.add_middleware(
-    GZipMiddleware,
-    minimum_size=500,  # Only compress responses > 500 bytes
-    compresslevel=9    # Maximum compression (1-9 scale)
+    CORSMiddleware, allow_origins=origins,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+app.include_router(dataset_router, tags=["Datasets"])
 
-# 2. CORS Configuration (IMPORTANT)
-# Explicit CORS origin list to support Render backend + Vercel frontend
-# do not use wildcard origin with credentials enabled
-allowed_origins = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "https://data-pilot-green.vercel.app",
-    "https://datapilot-frontend.onrender.com",
-    "https://datapilot-0b2k.onrender.com"  # Render backend URL
-]
-configured_frontend_url = os.getenv("FRONTEND_URL")
-if configured_frontend_url:
-    allowed_origins.append(configured_frontend_url.rstrip("/"))
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_origin_regex=r"https://[a-zA-Z0-9-]+\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# -------------------------------
-# Include Routes
-# -------------------------------
-app.include_router(dataset_router, prefix="", tags=["Dataset"])
-app.include_router(auth_router, prefix="", tags=["Authentication"])  # 🔥 NEW
-
-# -------------------------------
-# Root Endpoint
-# -------------------------------
-@app.get("/")
-def home():
-    return {
-        "message": "🚀 DataPilot Backend Running",
-        "features": [
-            "Dataset Analysis",
-            "Charts & Insights",
-            "PDF Reports",
-            "User Authentication",
-            "Optimized for Large Datasets"
-        ],
-        "status": "success"
-    }
-
-# ========================================
-# Health Check Endpoint
-# ========================================
 @app.get("/health")
-def health_check():
-    return {
-        "status": "OK",
-        "service": "DataPilot Backend",
-        "version": "1.2.0"
-    }
-    #mongodb+srv://goudsathwik55_db_user:uFwMdwCL8wXnPC5b@datapilot.bfqbusj.mongodb.net/?appName=Datapilot
-    #mongodb+srv://goudsathwik55_db_user:uFwMdwCL8wXnPC5b@datapilot.bfqbusj.mongodb.net/
+def health() -> dict:
+    ping_database()
+    return {"status": "ok", "version": app.version}

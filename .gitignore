@@ -1,0 +1,22 @@
+# Local credentials and user data
+.env
+.env.*
+!.env.example
+backend/database/local_users.json
+
+# Generated reports and caches
+backend/report*.pdf
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Frontend output
+node_modules/
+dist/
+coverage/
+
+# Local tooling
+.venv/
+venv/
+.DS_Store

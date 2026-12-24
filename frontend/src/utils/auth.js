@@ -1,20 +1,17 @@
-const USER_KEY = "datapilot_user";
+const KEY = "datapilot_session"
 
-export function getStoredUser() {
+export function getSession() {
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    return JSON.parse(sessionStorage.getItem(KEY) || "null")
   } catch {
-    return null;
+    return null
   }
 }
 
-export function setStoredUser(user) {
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+export function saveSession(session) {
+  sessionStorage.setItem(KEY, JSON.stringify(session))
 }
 
-export function clearStoredUser() {
-  localStorage.removeItem(USER_KEY);
+export function clearSession() {
+  sessionStorage.removeItem(KEY)
 }
-

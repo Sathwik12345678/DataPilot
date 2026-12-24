@@ -1,15 +1,20 @@
-import axios from "axios";
-
-const appEnv = import.meta.env.MODE
-const renderBackendUrl = "https://datapilot-0b2k.onrender.com"  // Replace with your Render backend URL
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (appEnv === "production" ? renderBackendUrl : "http://localhost:8000")
+import axios from "axios"
+import { getSession } from "../utils/auth"
 
 const API = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
+  baseURL: import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://localhost:8000" : ""),
+  timeout: 60000,
 })
 
-export default API;
+API.interceptors.request.use((config) => {
+  const token = getSession()?.access_token
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+export function errorMessage(error, fallback = "Something went wrong. Please try again.") {
+  const detail = error?.response?.data?.detail
+  return typeof detail === "string" ? detail : fallback
+}
+
+export default API

@@ -1,86 +1,39 @@
-import { useEffect, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, NavLink, useNavigate } from "react-router-dom"
+import { useAuth } from "../context/auth-context"
+import API from "../api/api"
 
-import { clearStoredUser, getStoredUser } from "../utils/auth"
-
-function Navbar(){
+export default function Navbar() {
+  const { user, signOut } = useAuth()
   const navigate = useNavigate()
-  const [user, setUser] = useState(() => getStoredUser())
-
-  useEffect(() => {
-    function onStorage() {
-      setUser(getStoredUser())
+  async function logout() {
+    try {
+      await API.post("/auth/logout")
+    } catch {
+      // A local sign out still clears an expired session.
+    } finally {
+      signOut()
+      navigate("/")
     }
-
-    window.addEventListener("storage", onStorage)
-    return () => window.removeEventListener("storage", onStorage)
-  }, [])
-
-  function handleLogout() {
-    clearStoredUser()
-    setUser(null)
-    navigate("/")
   }
-
-return(
-
-<nav className="navbar">
-
-<div className="nav-container">
-
-<span className="logo-text">DataPilot</span>
-
-<ul className="nav-menu">
-
-<li>
-<Link to="/" className="nav-link">Home</Link>
-</li>
-
-<li>
-<Link to="/dashboard" className="nav-link">Dashboard</Link>
-</li>
-
-{user ? (
-  <>
-    <li>
-      <Link to="/profile" className="nav-link">
-        👤 Profile
-      </Link>
-    </li>
-    <li>
-      <button
-        type="button"
-        className="nav-link nav-logout"
-        onClick={handleLogout}
-      >
-        Logout
-      </button>
-    </li>
-  </>
-) : (
-  <>
-    <li>
-      <Link to="/login" className="nav-link">
-        Login
-      </Link>
-    </li>
-
-    <li>
-      <Link to="/signup" className="nav-link nav-link-cta">
-        Get Started
-      </Link>
-    </li>
-  </>
-)}
-
-</ul>
-
-</div>
-
-</nav>
-
-)
-
+  return (
+    <header className="site-header">
+      <nav className="nav-wrap" aria-label="Main navigation">
+        <Link to="/" className="brand" aria-label="DataPilot home">
+          <span className="brand-mark" aria-hidden="true">D</span><span>DataPilot</span>
+        </Link>
+        <div className="nav-links">
+          <NavLink to="/" end>Home</NavLink>
+          {user && <NavLink to="/dashboard">Workspace</NavLink>}
+          {user && <NavLink to="/profile">History</NavLink>}
+        </div>
+        <div className="nav-actions">
+          {user ? (
+            <><span className="nav-user">{user.name}</span><button className="button button-ghost button-small" onClick={logout}>Sign out</button></>
+          ) : (
+            <><Link className="nav-login" to="/login">Sign in</Link><Link className="button button-primary button-small" to="/signup">Get started</Link></>
+          )}
+        </div>
+      </nav>
+    </header>
+  )
 }
-
-export default Navbar
