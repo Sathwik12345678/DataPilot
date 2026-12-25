@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router-dom"
 import { AuthProvider } from "./context/AuthContext"
 import ProtectedRoute from "./components/ProtectedRoute"
 import Navbar from "./components/Navbar"
+import GalaxyField from "./components/GalaxyField"
 const Landing = lazy(() => import("./pages/Landing"))
 const Login = lazy(() => import("./pages/Login"))
 const Signup = lazy(() => import("./pages/Signup"))
@@ -14,6 +15,7 @@ export default function App() {
   return (
     <AuthProvider>
       <div className="app-shell">
+        <GalaxyField />
         <Navbar />
         <Suspense fallback={<div className="page-loader">Loading DataPilot…</div>}><Routes>
           <Route path="/" element={<Landing />} />
