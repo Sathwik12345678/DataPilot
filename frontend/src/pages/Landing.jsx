@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useAuth } from "../context/auth-context"
+import GalaxyFormation from "../components/GalaxyFormation"
 
 const features = [
   { number: "01", title: "Upload your file", copy: "Bring a CSV or Excel file up to 20 MB. DataPilot reads up to 100,000 rows and 100 columns." },
@@ -33,6 +34,11 @@ export default function Landing() {
           </div>
           <div className="hero-proof"><span>✦ CSV & Excel</span><span>✦ Full dataset statistics</span><span>✦ PDF reports</span></div>
         </div>
+        <GalaxyFormation />
+      </section>
+      <section className="trust-strip"><div className="page-container trust-content"><span>BUILT FOR EVERYDAY ANALYSIS</span><span>CSV / XLSX / XLS</span><span>Up to 100,000 rows</span><span>Saved account history</span></div></section>
+      <section className="demo-section page-container" id="preview">
+        <div className="demo-copy"><span className="eyebrow">EXPLORE THE WORKSPACE</span><h2>See the whole picture, one column at a time.</h2><p>Preview how DataPilot turns a spreadsheet into a readable overview. Switch between the example views to see the kinds of questions you can answer.</p><a className="text-link" href="#how-it-works">How it works <span aria-hidden="true">↘</span></a></div>
         <div className="preview-stage">
           <div className="orbit orbit-one" aria-hidden="true" /><div className="orbit orbit-two" aria-hidden="true" />
           <div className="hero-preview" aria-label="Interactive example of the DataPilot analysis dashboard">
@@ -47,7 +53,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section className="trust-strip"><div className="page-container trust-content"><span>BUILT FOR EVERYDAY ANALYSIS</span><span>CSV / XLSX / XLS</span><span>Up to 100,000 rows</span><span>Saved account history</span></div></section>
       <section className="features-section page-container" id="how-it-works"><div className="section-heading"><span className="eyebrow">A SIMPLE FLIGHT PATH</span><h2>Go from upload to understanding.</h2><p>A focused workspace for checking the shape and quality of your data before you share it.</p></div><div className="feature-grid">{features.map((feature) => <article className="feature-card" key={feature.number}><span className="feature-number">{feature.number}</span><h3>{feature.title}</h3><p>{feature.copy}</p></article>)}</div></section>
       <section className="details-section page-container"><div className="details-copy"><span className="eyebrow">WHAT YOU GET</span><h2>Useful answers, without the busywork.</h2><p>Choose a column and inspect its distribution. Review dataset quality, keep your past analyses organized, and take a summary with you.</p><Link className="text-link" to={workspace}>Explore the workspace <span aria-hidden="true">↗</span></Link></div><div className="details-list"><div><span>01 / PROFILE</span><strong>Rows, columns, and data types</strong></div><div><span>02 / CHECK</span><strong>Missing values and duplicates</strong></div><div><span>03 / EXPLORE</span><strong>Statistics and distribution charts</strong></div><div><span>04 / EXPORT</span><strong>Downloadable PDF report</strong></div></div></section>
       <section className="cta-section page-container"><div><span className="eyebrow">READY FOR LIFTOFF?</span><h2>See your dataset in a new light.</h2><p>Sign in with Google, upload a file, and start exploring.</p></div><Link className="button button-light button-large" to={workspace}>Open DataPilot <span aria-hidden="true">↗</span></Link></section>
