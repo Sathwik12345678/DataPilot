@@ -2,7 +2,9 @@ import axios from "axios"
 import { getSession } from "../utils/auth"
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://localhost:8000" : ""),
+  baseURL: import.meta.env.DEV
+    ? (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000")
+    : "https://datapilot-0b2k.onrender.com",
   timeout: 60000,
 })
 

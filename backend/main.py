@@ -25,6 +25,8 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 origins = [value.strip().rstrip("/") for value in os.getenv(
     "FRONTEND_ORIGINS", "http://localhost:5173"
 ).split(",") if value.strip()]
+if "https://data-pilot-green.vercel.app" not in origins:
+    origins.append("https://data-pilot-green.vercel.app")
 app.add_middleware(
     CORSMiddleware, allow_origins=origins,
     allow_methods=["GET", "POST", "DELETE"],

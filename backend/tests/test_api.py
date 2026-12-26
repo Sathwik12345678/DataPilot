@@ -36,6 +36,16 @@ def signup(client, email):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def test_production_frontend_cors(client):
+    response = client.options("/auth/login", headers={
+        "Origin": "https://data-pilot-green.vercel.app",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://data-pilot-green.vercel.app"
+
+
 def test_authentication_and_owner_scoping(client):
     alice = signup(client, "alice@example.com")
     bob = signup(client, "bob@example.com")
