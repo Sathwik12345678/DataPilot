@@ -51,13 +51,13 @@ The root `render.yaml` defines the backend with `rootDir: backend`. Set `MONGO_U
 
 ### Render startup: MongoDB DNS error
 
-If Render logs `pymongo.errors.ConfigurationError: The DNS query name does not exist: _mongodb._tcp.<host>`, the hostname in Render's `MONGO_URL` has no MongoDB SRV record. The API creates indexes during startup and will keep failing until the connection is corrected.
+If Render logs `pymongo.errors.ConfigurationError: The DNS query name does not exist: _mongodb._tcp.<host>`, the hostname in Render's `MONGO_URL` has no MongoDB SRV record. The cluster may also be paused or deleted. The API creates indexes during startup and will keep failing until the connection is corrected. Render's `No open ports detected` message follows this startup failure; the start command already binds to `$PORT`.
 
 1. In MongoDB Atlas, open the active cluster's **Connect > Drivers** page and copy its current connection string. Confirm that the cluster still exists and is running.
 2. In Render, open the `datapilot-backend` service's **Environment** settings and replace `MONGO_URL` with that string, including the database username and password. URL-encode special characters in the password. Keep the connection string out of Git and logs.
 3. Allow the Render service's outbound IP addresses in Atlas **Network Access**, then redeploy the service. Check that `GET /health` returns 200. If it returns 503, inspect the new Render error for authentication or network access issues.
 
-Changing `backend/.env` only affects local runs; it does not change Render's environment variables.
+Changing `backend/.env` only affects local runs; it does not change Render's environment variables. The repo's `.python-version` files request Python 3.12.9, but a `PYTHON_VERSION` value in Render's Environment settings takes precedence. If the build log still shows Python 3.14, set `PYTHON_VERSION=3.12.9` on the service. Python version changes do not repair an invalid MongoDB hostname.
 
 Before deploying an existing database, back it up and run `python -m scripts.migrate_legacy` from `backend` to import analyses stored inside old user records. If accounts exist only in the old `backend/database/local_users.json` fallback, run `python -m scripts.import_local_users` first instead; it also imports their analyses. Both scripts preserve the source data. Imported reports explicitly flag metrics that the old version did not store.
 
