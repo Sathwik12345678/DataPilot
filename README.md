@@ -49,6 +49,16 @@ Except for signup and login, auth routes and all analysis routes require the app
 
 The root `render.yaml` defines the backend with `rootDir: backend`. Set `MONGO_URL`, `FRONTEND_ORIGINS`, and `GOOGLE_CLIENT_ID` in Render. Render generates `SECRET_KEY`. Deploy `frontend` as a Vercel Vite project and set `VITE_API_BASE_URL` and `VITE_GOOGLE_CLIENT_ID` in its environment settings. The frontend must use HTTPS in production.
 
+### Render startup: MongoDB DNS error
+
+If Render logs `pymongo.errors.ConfigurationError: The DNS query name does not exist: _mongodb._tcp.<host>`, the hostname in Render's `MONGO_URL` has no MongoDB SRV record. The API creates indexes during startup and will keep failing until the connection is corrected.
+
+1. In MongoDB Atlas, open the active cluster's **Connect > Drivers** page and copy its current connection string. Confirm that the cluster still exists and is running.
+2. In Render, open the `datapilot-backend` service's **Environment** settings and replace `MONGO_URL` with that string, including the database username and password. URL-encode special characters in the password. Keep the connection string out of Git and logs.
+3. Allow the Render service's outbound IP addresses in Atlas **Network Access**, then redeploy the service. Check that `GET /health` returns 200. If it returns 503, inspect the new Render error for authentication or network access issues.
+
+Changing `backend/.env` only affects local runs; it does not change Render's environment variables.
+
 Before deploying an existing database, back it up and run `python -m scripts.migrate_legacy` from `backend` to import analyses stored inside old user records. If accounts exist only in the old `backend/database/local_users.json` fallback, run `python -m scripts.import_local_users` first instead; it also imports their analyses. Both scripts preserve the source data. Imported reports explicitly flag metrics that the old version did not store.
 
 See [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) for release gates.
